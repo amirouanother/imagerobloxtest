@@ -2,104 +2,177 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Image to Roblox Data</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Image → Roblox Paste Data</title>
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #181818;
-      color: white;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
+    :root {
+      --bg: #0f0f12;
+      --panel: #141417;
+      --accent: #28a745;
+      --muted: #9aa0a6;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Courier New", monospace;
     }
-    #output {
-      width: 90%;
-      height: 250px;
-      margin-top: 20px;
-      background: #111;
-      color: #0f0;
-      padding: 10px;
-      border: 1px solid #444;
-      font-family: monospace;
-      white-space: pre-wrap;
-      overflow-y: auto;
-    }
-    button {
-      margin-top: 15px;
-      padding: 8px 16px;
-      cursor: pointer;
-      background: #444;
-      color: white;
-      border: none;
-      border-radius: 4px;
-    }
-    button:hover {
-      background: #666;
-    }
+    html,body { height:100%; margin:0; font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:var(--bg); color:#e6edf3; display:flex; align-items:center; justify-content:center; }
+    .card { width: 920px; max-width:95%; padding:20px; background:linear-gradient(180deg,#0e0e10 0%, #111214 100%); border-radius:12px; box-shadow: 0 8px 30px rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.03); }
+    h1{ margin:0 0 8px 0; font-size:20px;}
+    .row{ display:flex; gap:12px; align-items:center; margin-bottom:12px; flex-wrap:wrap;}
+    input[type=file]{ color:var(--muted); }
+    button{ background:#222; color:#fff; border:1px solid rgba(255,255,255,0.04); padding:8px 12px; border-radius:8px; cursor:pointer;}
+    button.primary{ background:var(--accent); border:none; }
+    #output{ width:100%; height:300px; margin-top:10px; background:#0b0b0c; color:#bff0c6; font-family:var(--mono); font-size:12px; padding:12px; border-radius:8px; overflow:auto; white-space:pre-wrap; border:1px solid rgba(255,255,255,0.03); }
+    label.small{ font-size:12px; color:var(--muted); }
+    .control { display:flex; gap:8px; align-items:center; }
+    .options { margin-left:auto; display:flex; gap:8px; align-items:center;}
+    select { background:#111; color:#fff; border-radius:6px; padding:6px; }
   </style>
 </head>
 <body>
-  <h2>Image → Roblox Data (Copy & Paste)</h2>
-  <input type="file" id="fileInput" accept="image/*">
-  <canvas id="canvas" style="display:none;"></canvas>
-  <button id="convertBtn">Convert</button>
-  <div id="output">Upload an image and click Convert.</div>
+  <div class="card">
+    <h1>Image → Roblox Paste Data (Base64) — GitHub Pages friendly</h1>
+    <div class="row">
+      <div>
+        <label class="small">Upload image</label><br>
+        <input id="fileInput" type="file" accept="image/*">
+      </div>
+
+      <div>
+        <label class="small">Max pixels (width or height)</label><br>
+        <select id="maxSelect">
+          <option value="16">16</option>
+          <option value="24">24</option>
+          <option value="32" selected>32</option>
+          <option value="48">48</option>
+        </select>
+      </div>
+
+      <div class="options">
+        <button id="convertBtn" class="primary">Convert → Pasteable Lua</button>
+        <button id="downloadBtn">Download .lua</button>
+        <button id="clearBtn">Clear</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div style="flex:1 1 300px;">
+        <label class="small">Preview (resized)</label>
+        <canvas id="preview" style="width:100%; height:160px; background:#09090a; border-radius:6px; display:block;"></canvas>
+      </div>
+      <div style="width:300px;">
+        <label class="small">Quick instructions</label>
+        <div style="font-size:13px; color:var(--muted); margin-top:6px;">
+          1. Upload an image. <br>
+          2. Click <strong>Convert → Pasteable Lua</strong>. <br>
+          3. Copy the full Lua block and paste it into your game's textbox in your Roblox game. <br>
+          (Output format: <code>return { width = W, height = H, data = [[BASE64_BYTES]] }</code>)
+        </div>
+      </div>
+    </div>
+
+    <div id="output">Upload an image and click Convert → Pasteable Lua.</div>
+  </div>
 
   <script>
-    const fileInput = document.getElementById("fileInput");
-    const canvas = document.getElementById("canvas");
-    const ctx = canvas.getContext("2d");
-    const output = document.getElementById("output");
-    let imgData = null;
+    // Utils: convert Uint8Array to binary string for btoa
+    function u8ToBinary(u8) {
+      let CHUNK = 0x8000;
+      let index = 0;
+      let result = '';
+      while (index < u8.length) {
+        let slice = u8.subarray(index, Math.min(index + CHUNK, u8.length));
+        result += String.fromCharCode.apply(null, slice);
+        index += CHUNK;
+      }
+      return result;
+    }
 
-    fileInput.addEventListener("change", function(e) {
-      const file = e.target.files[0];
-      if (!file) return;
+    const fileInput = document.getElementById('fileInput');
+    const preview = document.getElementById('preview');
+    const ctx = preview.getContext('2d');
+    const output = document.getElementById('output');
+    const convertBtn = document.getElementById('convertBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const maxSelect = document.getElementById('maxSelect');
+
+    let pixelBytes = null;
+    let w = 0, h = 0;
+
+    fileInput.addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (!f) return;
       const reader = new FileReader();
-      reader.onload = function(event) {
+      reader.onload = function(ev) {
         const img = new Image();
         img.onload = function() {
-          const maxSize = 32; // max size for Roblox
-          let w = img.width;
-          let h = img.height;
-          if (w > h) {
-            h = Math.round(h * (maxSize / w));
+          const maxSize = parseInt(maxSelect.value, 10) || 32;
+          if (img.width > img.height) {
+            h = Math.round(img.height * (maxSize / img.width));
             w = maxSize;
           } else {
-            w = Math.round(w * (maxSize / h));
+            w = Math.round(img.width * (maxSize / img.height));
             h = maxSize;
           }
-          canvas.width = w;
-          canvas.height = h;
+          preview.width = w;
+          preview.height = h;
+          ctx.imageSmoothingEnabled = false;
+          ctx.clearRect(0,0,w,h);
           ctx.drawImage(img, 0, 0, w, h);
-          imgData = ctx.getImageData(0, 0, w, h).data;
-          output.textContent = `Image loaded (${w}x${h}). Click convert.`;
+          const rgba = ctx.getImageData(0,0,w,h).data;
+          // convert to raw RGB byte array (R,G,B) for every pixel
+          const u8 = new Uint8Array(w*h*3);
+          let dst = 0;
+          for (let i=0;i<rgba.length;i+=4) {
+            u8[dst++] = rgba[i];
+            u8[dst++] = rgba[i+1];
+            u8[dst++] = rgba[i+2];
+          }
+          pixelBytes = u8;
+          output.textContent = `Image loaded (${w}×${h}). Click "Convert → Pasteable Lua".`;
         };
-        img.src = event.target.result;
+        img.src = ev.target.result;
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(f);
     });
 
-    document.getElementById("convertBtn").addEventListener("click", function() {
-      if (!imgData) {
-        output.textContent = "No image loaded!";
+    convertBtn.addEventListener('click', () => {
+      if (!pixelBytes) {
+        output.textContent = 'No image loaded.';
         return;
       }
-      const w = canvas.width;
-      const h = canvas.height;
-      let lua = "return {\n";
-      lua += `  width = ${w},\n  height = ${h},\n  pixels = {\n`;
-      for (let i = 0; i < imgData.length; i += 4) {
-        const r = imgData[i];
-        const g = imgData[i + 1];
-        const b = imgData[i + 2];
-        lua += `    {${r},${g},${b}},\n`;
-      }
-      lua += "  }\n}";
+      // base64 encode
+      const bin = u8ToBinary(pixelBytes);
+      const b64 = btoa(bin);
+      // Produce exact Lua return format
+      const lua = `return {\n  width = ${w},\n  height = ${h},\n  data = [[${b64}]]\n}`;
       output.textContent = lua;
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (!pixelBytes) {
+        output.textContent = 'No image loaded.';
+        return;
+      }
+      const bin = u8ToBinary(pixelBytes);
+      const b64 = btoa(bin);
+      const lua = `return {\n  width = ${w},\n  height = ${h},\n  data = [[${b64}]]\n}`;
+      const blob = new Blob([lua], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'roblox_image_data.lua';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      fileInput.value = '';
+      ctx.clearRect(0,0,preview.width, preview.height);
+      pixelBytes = null;
+      w = h = 0;
+      output.textContent = 'Cleared. Upload an image and click Convert → Pasteable Lua.';
     });
   </script>
 </body>
