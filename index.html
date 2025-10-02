@@ -1,0 +1,107 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Image to Roblox Data</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #181818;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    #output {
+      width: 90%;
+      height: 250px;
+      margin-top: 20px;
+      background: #111;
+      color: #0f0;
+      padding: 10px;
+      border: 1px solid #444;
+      font-family: monospace;
+      white-space: pre-wrap;
+      overflow-y: auto;
+    }
+    button {
+      margin-top: 15px;
+      padding: 8px 16px;
+      cursor: pointer;
+      background: #444;
+      color: white;
+      border: none;
+      border-radius: 4px;
+    }
+    button:hover {
+      background: #666;
+    }
+  </style>
+</head>
+<body>
+  <h2>Image → Roblox Data (Copy & Paste)</h2>
+  <input type="file" id="fileInput" accept="image/*">
+  <canvas id="canvas" style="display:none;"></canvas>
+  <button id="convertBtn">Convert</button>
+  <div id="output">Upload an image and click Convert.</div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const output = document.getElementById("output");
+    let imgData = null;
+
+    fileInput.addEventListener("change", function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = function() {
+          const maxSize = 32; // max size for Roblox
+          let w = img.width;
+          let h = img.height;
+          if (w > h) {
+            h = Math.round(h * (maxSize / w));
+            w = maxSize;
+          } else {
+            w = Math.round(w * (maxSize / h));
+            h = maxSize;
+          }
+          canvas.width = w;
+          canvas.height = h;
+          ctx.drawImage(img, 0, 0, w, h);
+          imgData = ctx.getImageData(0, 0, w, h).data;
+          output.textContent = `Image loaded (${w}x${h}). Click convert.`;
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById("convertBtn").addEventListener("click", function() {
+      if (!imgData) {
+        output.textContent = "No image loaded!";
+        return;
+      }
+      const w = canvas.width;
+      const h = canvas.height;
+      let lua = "return {\n";
+      lua += `  width = ${w},\n  height = ${h},\n  pixels = {\n`;
+      for (let i = 0; i < imgData.length; i += 4) {
+        const r = imgData[i];
+        const g = imgData[i + 1];
+        const b = imgData[i + 2];
+        lua += `    {${r},${g},${b}},\n`;
+      }
+      lua += "  }\n}";
+      output.textContent = lua;
+    });
+  </script>
+</body>
+</html>
+```
